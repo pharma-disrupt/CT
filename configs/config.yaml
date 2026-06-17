@@ -1,0 +1,42 @@
+
+project:
+  name: "CT-Analyzer-Commercial"
+  version: "0.1.0"
+  target_structures: 104 # TotalSegmentator full set
+
+hardware:
+  device: "cuda" # Options: cuda, cpu, mps
+  gpu_id: 0
+  precision: "float32" # Options: float32, float16, bfloat16
+
+preprocessing:
+  voxel_spacing: [1.5, 1.5, 1.5]
+  resampling_interpolation: "bspline"
+  normalization:
+    method: "z-score"
+    clip_range: [-1000, 3000]
+  
+  hu_windows:
+    bone: [400, 1800]
+    soft_tissue: [-160, 240]
+    lung: [-1000, -200]
+    brain: [0, 80]
+    contrast_enhanced: [-100, 400]
+
+segmentation:
+  baseline_model: "TotalSegmentator"
+  mode: "full" # Options: fast, full
+  patch_size: [128, 128, 128]
+  overlap: 0.5
+  tta: True
+
+detection:
+  hu_thresholds:
+    liver: {min: 30, max: 80}
+    kidney: {min: 20, max: 40}
+    lung: {max: -300}
+  
+logging:
+  level: "INFO"
+  log_file: "logs/pipeline.log"
+  audit_trail: True # For commercial/regulatory compliance

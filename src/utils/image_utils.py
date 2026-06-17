@@ -1,0 +1,1 @@
+# Placeholder for src/utils/image_utils.py

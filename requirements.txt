@@ -1,0 +1,33 @@
+
+# Core ML
+torch>=2.0.0
+torchvision
+torchaudio
+monai[all]
+TotalSegmentator
+
+# Image Processing & Medical Formats
+SimpleITK
+nibabel
+pydicom
+scikit-image
+scipy
+numpy
+
+# Radiomics & Analysis
+pyradiomics
+
+# API & Deployment
+fastapi
+uvicorn
+python-multipart
+pyyaml
+pydantic-settings
+
+# Visualization & Utils
+plotly
+matplotlib
+vtk
+
+# Testing
+pytest

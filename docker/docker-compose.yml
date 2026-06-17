@@ -1,0 +1,42 @@
+
+version: '3.8'
+services:
+  # API Gateway
+  api:
+    build: .
+    container_name: ct_analyzer_api
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    depends_on:
+      - redis
+      - worker
+
+  # Task Queue
+  redis:
+    image: redis:7-alpine
+    container_name: ct_analyzer_redis
+    ports:
+      - "6379:6379"
+
+  # GPU Worker
+  worker:
+    build: .
+    container_name: ct_analyzer_worker
+    command: celery -A worker.tasks worker --loglevel=info --concurrency=1
+    volumes:
+      - .:/app
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    env_file:
+      - .env
+    depends_on:
+      - redis

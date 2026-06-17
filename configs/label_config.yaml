@@ -1,0 +1,37 @@
+
+# CT-Analyzer Label Mapping
+# Target: TotalSegmentator 104-class set
+# Format: label_id: label_name
+
+global_settings:
+  num_classes: 104
+  background_id: 0
+
+# High Priority Organs (Refinement Targets)
+priority_organs:
+  - 1: liver
+  - 2: spleen
+  - 3: kidneys_left
+  - 4: kidneys_right
+  - 5: pancreas
+  - 6: aorta
+
+# Full Mapping (Subset for example, TotalSegmentator provides the rest)
+labels:
+  0: background
+  1: liver
+  2: spleen
+  3: kidney_left
+  4: kidney_right
+  5: pancreas
+  6: aorta
+  7: gallbladder
+  8: stomach
+  9: lungs_left
+  10: lungs_right
+  11: heart
+  12: bladder
+  13: prostate
+  14: uterus
+  15: spleen
+  # ... (Rest of the 104 classes mapped by TotalSegmentator)
