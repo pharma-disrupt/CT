@@ -1,0 +1,133 @@
+version: '3.8'
+
+services:
+  # FastAPI Backend
+  ct_api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: ct_api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../data:/app/data
+      - ../models:/app/models
+      - ../configs:/app/configs
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - REDIS_HOST=ct_redis
+      - DATABASE_URL=postgresql://user:password@ct_postgres:5432/ct_pipeline
+    depends_on:
+      - ct_redis
+      - ct_postgres
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - ct_network
+    restart: unless-stopped
+
+  # Celery Worker for Async Processing
+  ct_worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: ct_worker
+    command: celery -A worker.tasks.celery_app worker --loglevel=info --concurrency=1
+    volumes:
+      - ../data:/app/data
+      - ../models:/app/models
+      - ../configs:/app/configs
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - REDIS_HOST=ct_redis
+      - DATABASE_URL=postgresql://user:password@ct_postgres:5432/ct_pipeline
+    depends_on:
+      - ct_redis
+      - ct_postgres
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - ct_network
+    restart: unless-stopped
+
+  # Redis for Task Queue & Cache
+  ct_redis:
+    image: redis:7-alpine
+    container_name: ct_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - ct_network
+    restart: unless-stopped
+
+  # PostgreSQL Database
+  ct_postgres:
+    image: postgres:15-alpine
+    container_name: ct_postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=ct_pipeline
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - ct_network
+    restart: unless-stopped
+
+  # Streamlit Dashboard
+  ct_dashboard:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dashboard
+    container_name: ct_dashboard
+    ports:
+      - "8501:8501"
+    volumes:
+      - ../data:/app/data
+      - ../models:/app/models
+    environment:
+      - API_URL=http://ct_api:8000
+    depends_on:
+      - ct_api
+    networks:
+      - ct_network
+    restart: unless-stopped
+
+  # Nginx Reverse Proxy
+  ct_nginx:
+    image: nginx:alpine
+    container_name: ct_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - ct_api
+      - ct_dashboard
+    networks:
+      - ct_network
+    restart: unless-stopped
+
+networks:
+  ct_network:
+    driver: bridge
+
+volumes:
+  redis_data:
+  postgres_data:
