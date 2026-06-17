@@ -1,0 +1,349 @@
+# =============================================================================
+# CT SEGMENTATION PIPELINE CONFIGURATION
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# PATHS
+# -----------------------------------------------------------------------------
+paths:
+  data_dir: "./data"
+  raw_dicoms: "${paths.data_dir}/raw_dicoms"
+  nifti_converted: "${paths.data_dir}/nifti_converted"
+  preprocessed: "${paths.data_dir}/preprocessed"
+  outputs: "${paths.data_dir}/outputs"
+  models_dir: "./models"
+  segmentation_models: "${paths.models_dir}/segmentation"
+  detection_models: "${paths.models_dir}/detection"
+  classification_models: "${paths.models_dir}/classification"
+
+# -----------------------------------------------------------------------------
+# HARDWARE & PERFORMANCE
+# -----------------------------------------------------------------------------
+hardware:
+  use_gpu: true
+  gpu_id: 0
+  gpu_memory_fraction: 0.8
+  num_workers: 4
+  pin_memory: true
+  amp_precision: "float16"  # float16, bfloat16, or float32
+
+# -----------------------------------------------------------------------------
+# DICOM PROCESSING
+# -----------------------------------------------------------------------------
+dicom:
+  anonymize: true
+  remove_private_tags: true
+  burn_in_annotation: false
+  supported_modalities: ["CT"]
+  min_slices: 50
+  max_slices: 3000
+
+# -----------------------------------------------------------------------------
+# PREPROCESSING
+# -----------------------------------------------------------------------------
+preprocessing:
+  # HU windowing presets
+  hu_windows:
+    default:
+      level: 40
+      width: 400
+    bone:
+      level: 400
+      width: 1800
+    soft_tissue:
+      level: 40
+      width: 400
+    lung:
+      level: -600
+      width: 1500
+    brain:
+      level: 40
+      width: 80
+    liver:
+      level: 60
+      width: 150
+  
+  # Resampling settings
+  resampling:
+    target_spacing_mm: [1.5, 1.5, 1.5]
+    interpolation_order: 3  # B-spline
+    order_seg: 0  # Nearest neighbor for segmentations
+  
+  # Normalization
+  normalization:
+    clip_min_hu: -1000
+    clip_max_hu: 3000
+    method: "zscore"  # zscore, minmax, or none
+  
+  # Orientation
+  orientation:
+    target: "RAS"  # RAS, LAS, LPS, etc.
+  
+  # Body masking
+  body_mask:
+    threshold_hu: -200
+    min_component_size: 10000
+    fill_holes: true
+    remove_table: true
+
+# -----------------------------------------------------------------------------
+# SEGMENTATION MODEL SETTINGS
+# -----------------------------------------------------------------------------
+segmentation:
+  # TotalSegmentator configuration
+  totalsegmentator:
+    enabled: true
+    model_version: "v2.0.0"
+    fast_mode: false
+    structures: "all"  # all, torso, head, limbs
+    crop_pathology: false
+  
+  # nnU-Net configuration (for fine-tuned models)
+  nnunet:
+    enabled: false
+    trainer: "nnUNetTrainer"
+    plans_identifier: "nnUNetPlans"
+    folds: "all"
+    step_size: 0.5
+  
+  # Custom 3D U-Net architecture
+  unet3d:
+    input_channels: 1
+    base_filters: 32
+    max_filters: 256
+    depth: 4
+    dropout_rate: 0.1
+    use_attention: true
+    use_residual: true
+    normalization: "instance"
+  
+  # Inference settings
+  inference:
+    patch_size: [128, 128, 128]
+    overlap: 0.5
+    batch_size: 1
+    tta: true  # Test-time augmentation
+    flip_axes: [0, 1, 2]
+  
+  # Post-processing
+  postprocessing:
+    connected_components: true
+    min_component_size: 100  # voxels
+    morphological_cleanup: true
+    fill_holes: true
+    anatomical_constraints: true
+
+# -----------------------------------------------------------------------------
+# ANOMALY DETECTION SETTINGS
+# -----------------------------------------------------------------------------
+detection:
+  # HU-based anomaly detection thresholds per organ
+  hu_thresholds:
+    liver:
+      normal_min: 50
+      normal_max: 70
+      flag_below: 30
+      flag_above: 80
+    kidney:
+      normal_min: 20
+      normal_max: 40
+      flag_below: -10
+      flag_above: 120
+    lung:
+      normal_min: -800
+      normal_max: -500
+      flag_above: -300
+    pancreas:
+      normal_min: -10
+      normal_max: 40
+      flag_below: -20
+      flag_above: 60
+    spleen:
+      normal_min: 40
+      normal_max: 60
+      flag_below: 20
+      flag_above: 80
+    soft_tissue:
+      normal_min: 20
+      normal_max: 80
+      flag_below: -10
+      flag_above: 150
+  
+  # Special tissue detection
+  tissue_detection:
+    calcification_threshold: 200  # HU
+    fat_threshold: -50  # HU
+    hemorrhage_min: 60  # HU
+    hemorrhage_max: 90  # HU
+  
+  # 3D Detection model
+  detection_model:
+    enabled: true
+    architecture: "faster_rcnn_3d"
+    anchor_sizes: [4, 8, 16, 32, 64]  # mm
+    anchor_ratios: [0.5, 1.0, 2.0]
+    nms_threshold: 0.45
+    score_threshold: 0.5
+    max_detections: 100
+  
+  # False positive reduction
+  fpr_reduction:
+    enabled: true
+    min_size_mm3: 50
+    max_aspect_ratio: 10
+    anatomical_impossibility_check: true
+
+# -----------------------------------------------------------------------------
+# CLASSIFICATION SETTINGS
+# -----------------------------------------------------------------------------
+classification:
+  model:
+    architecture: "resnet3d_50"
+    pretrained: true
+    num_classes: 10
+    use_radiomics: true
+    use_metadata: true
+  
+  thresholds:
+    malignancy: 0.5
+    indeterminate_low: 0.3
+    indeterminate_high: 0.7
+  
+  uncertainty:
+    enabled: true
+    mc_dropout_samples: 50
+    ood_detection: true
+
+# -----------------------------------------------------------------------------
+# VOLUME CALCULATION
+# -----------------------------------------------------------------------------
+measurement:
+  volume_method: "voxel_counting"  # voxel_counting, marching_cubes, ellipsoid
+  unit: "mL"
+  decimal_precision: 2
+  
+  recist:
+    version: "1.1"
+    lymph_node_short_axis_threshold: 10  # mm
+  
+  organ_reference_volumes:
+    liver: {min: 1000, max: 1800, critical_high: 2000}
+    spleen: {min: 100, max: 300, critical_high: 500}
+    kidney_left: {min: 110, max: 190, critical_low: 80}
+    kidney_right: {min: 110, max: 190, critical_low: 80}
+    pancreas: {min: 50, max: 100}
+    adrenal_left: {min: 3, max: 6, critical_high: 10}
+    adrenal_right: {min: 3, max: 6, critical_high: 10}
+
+# -----------------------------------------------------------------------------
+# RADIOMICS SETTINGS
+# -----------------------------------------------------------------------------
+radiomics:
+  enabled: true
+  
+  # PyRadiomics parameters
+  params:
+    binWidth: 25
+    normalize: true
+    normalizeScale: 100
+    removeOutliers: true
+    
+  # Feature classes to extract
+  feature_classes:
+    firstorder: {}
+    shape3d: {}
+    glcm: {}
+    glrlm: {}
+    glszm: {}
+    gldzm: {}
+    ngtdm: {}
+  
+  # Filter settings
+  filters:
+    wavelet: true
+    log: true
+    sigma_values: [1.0, 2.0, 3.0]
+  
+  # Feature selection
+  selection:
+    variance_threshold: 0.01
+    icc_threshold: 0.85
+    correlation_threshold: 0.9
+    max_features: 50
+
+# -----------------------------------------------------------------------------
+# QUALITY CONTROL
+# -----------------------------------------------------------------------------
+quality_control:
+  slice_thickness_max: 5.0  # mm
+  coverage_check: true
+  artifact_detection: true
+  missing_slice_detection: true
+  min_resolution_mm: [0.5, 0.5, 0.5]
+  
+  flags:
+    incomplete_coverage: true
+    severe_artifacts: true
+    low_resolution: true
+    motion_artifact: true
+
+# -----------------------------------------------------------------------------
+# REPORTING
+# -----------------------------------------------------------------------------
+reporting:
+  formats: ["pdf", "json", "dicom_sr"]
+  include_images: true
+  include_confidence_scores: true
+  include_differential_diagnosis: true
+  disclaimer: "AI-ASSISTED. REQUIRES RADIOLOGIST REVIEW BEFORE CLINICAL USE."
+  
+  critical_findings:
+    enabled: true
+    email_alerts: false
+    slack_alerts: false
+    priority_threshold: 0.8
+
+# -----------------------------------------------------------------------------
+# API SETTINGS
+# -----------------------------------------------------------------------------
+api:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 4
+  timeout_seconds: 3600
+  max_upload_mb: 5000
+  cors_origins:
+    - "http://localhost:3000"
+    - "http://localhost:8501"
+  
+  rate_limiting:
+    enabled: false
+    requests_per_minute: 60
+
+# -----------------------------------------------------------------------------
+# LOGGING
+# -----------------------------------------------------------------------------
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: "./logs/pipeline.log"
+  max_size_mb: 100
+  backup_count: 5
+  console_output: true
+
+# -----------------------------------------------------------------------------
+# VALIDATION & TESTING
+# -----------------------------------------------------------------------------
+validation:
+  metrics:
+    segmentation:
+      dice_threshold: 0.85
+      iou_threshold: 0.80
+      hausdorff_95_max_mm: 5.0
+    detection:
+      sensitivity_threshold: 0.90
+      specificity_threshold: 0.85
+      fp_per_scan_max: 2.0
+    classification:
+      accuracy_threshold: 0.85
+      auc_threshold: 0.90
